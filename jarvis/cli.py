@@ -19,8 +19,9 @@ from . import __version__, ensure_data_dir
 @click.option('--fast', is_flag=True, help='Use fast reasoning (quick responses)')
 @click.option('--deep', is_flag=True, help='Use deep reasoning (complex analysis)')
 @click.option('--level', type=click.Choice(['fast', 'balanced', 'deep']), help='Set reasoning level')
+@click.option('--experimental', is_flag=True, help='Enable experimental tools (ComfyUI, desktop control, vision, etc.)')
 @click.pass_context
-def main(ctx, version, dev, voice, port, daemon, fast, deep, level):
+def main(ctx, version, dev, voice, port, daemon, fast, deep, level, experimental):
     """
     Jarvis - Your local AI assistant.
 
@@ -36,6 +37,12 @@ def main(ctx, version, dev, voice, port, daemon, fast, deep, level):
     if version:
         click.echo(f"Jarvis v{__version__}")
         return
+
+    # Enable experimental tools if flag is set
+    if experimental:
+        from jarvis.core.tools import set_experimental
+        set_experimental(True)
+        click.echo("⚡ Experimental tools enabled (ComfyUI, desktop control, vision, etc.)")
 
     # Ensure data directory exists
     ensure_data_dir()

@@ -2543,6 +2543,7 @@ I'm {assistant_name}, your personal AI assistant.
 /status - System status (CPU, memory, etc.)
 /weather - Current weather
 /time - Current time
+/briefing - Morning briefing (weather, calendar, email, reminders)
 /settings - Show all settings
 /id - Your user ID
 
@@ -2828,6 +2829,21 @@ Analyze queries using multiple AI models simultaneously.
         if cmd == "/time":
             now = datetime.now()
             await send_telegram_message(token, chat_id, f"🕐 *Current time:* {now.strftime('%H:%M:%S')}\n📅 *Date:* {now.strftime('%A, %B %d, %Y')}", "Markdown")
+            return True
+
+        if cmd == "/briefing":
+            """Send a morning briefing on demand."""
+            try:
+                from jarvis.core.briefing import compose_morning_briefing
+                import os
+                city = os.getenv("JARVIS_WEATHER_CITY", "Karachi")
+
+                await client.post(f"https://api.telegram.org/bot{token}/sendChatAction",
+                                  json={"chat_id": chat_id, "action": "typing"})
+                briefing = await compose_morning_briefing(city=city, calendar_days=1)
+                await send_telegram_message(token, chat_id, briefing, "Markdown")
+            except Exception as e:
+                await send_telegram_message(token, chat_id, f"Error generating briefing: {str(e)}")
             return True
 
         if cmd == "/settings":
@@ -4584,7 +4600,74 @@ Analyze queries using multiple AI models simultaneously.
             return FileResponse(react_index)
         return get_html_template()
 
+    app.router.lifespan_context = _make_lifespan(app, connections)
+
     return app
+
+
+def _make_lifespan(app, connections):
+    """Create a lifespan context manager for startup/shutdown events."""
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        # === Startup ===
+        print("[Scheduler] Starting proactive scheduler...")
+
+        # Wire NotificationManager → Telegram
+        from jarvis.core.notifications import NotificationManager
+        from jarvis.core.scheduler import get_scheduler
+
+        nm = NotificationManager()
+
+        async def telegram_notifier(user_id: str, title: str, body: str) -> bool:
+            """Send a notification via Telegram Bot API."""
+            import os
+            import httpx
+            from jarvis.auth.credentials import get_credential
+
+            token = get_credential("telegram", "bot_token") or os.getenv("TELEGRAM_BOT_TOKEN")
+            if not token:
+                print("[Scheduler] No Telegram bot token configured — cannot send")
+                return False
+
+            text = f"*{title}*\n\n{body}" if title else body
+            try:
+                async with httpx.AsyncClient() as client:
+                    resp = await client.post(
+                        f"https://api.telegram.org/bot{token}/sendMessage",
+                        json={
+                            "chat_id": user_id,
+                            "text": text[:4096],
+                            "parse_mode": "Markdown",
+                        },
+                        timeout=10,
+                    )
+                    return resp.status_code == 200
+            except Exception as e:
+                print(f"[Scheduler] Telegram send failed: {e}")
+                return False
+
+        nm.register_channel("telegram", telegram_notifier)
+
+        # Start scheduler with the notifier
+        scheduler = get_scheduler()
+        scheduler.set_notifier(telegram_notifier)
+
+        if scheduler.enabled:
+            import asyncio
+            scheduler_task = asyncio.create_task(scheduler.start())
+            print(f"[Scheduler] Proactive scheduler started (morning={scheduler.morning_time}, evening={scheduler.evening_time})")
+        else:
+            print("[Scheduler] Proactive scheduler disabled — set JARVIS_SCHEDULER_ENABLED=true to enable")
+
+        yield  # App runs here
+
+        # === Shutdown ===
+        print("[Scheduler] Stopping proactive scheduler...")
+        await scheduler.stop()
+
+    return lifespan
 
 
 

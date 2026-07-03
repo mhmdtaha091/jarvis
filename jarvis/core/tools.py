@@ -2405,6 +2405,8 @@ _TOOL_FUNC_TO_NAME = {
     github_search: "github_search",
     create_pr: "create_pr",
     update_pr: "update_pr",
+    # Calendar (lazy — resolved in _execute_tool)
+    # Email (lazy — resolved in _execute_tool)
     # Second Brain (lazy — resolved in _execute_tool)
     # ComfyUI (lazy — resolved in _execute_tool)
 }
@@ -2449,11 +2451,11 @@ TOOL_REGISTRY = {
     # Memory
     "save_memory":      {"category": "memory","intents": ["recall"],             "keywords": ["remember", "save", "note"]},
     "recall_memory":    {"category": "memory","intents": ["recall"],             "keywords": ["recall", "remember", "memory"]},
-    # Tasks
-    "task_create":      {"category": "task", "intents": ["code", "shell"],       "keywords": ["task", "todo", "create"]},
-    "task_update":      {"category": "task", "intents": ["code", "shell"],       "keywords": ["task", "update", "complete"]},
-    "task_list":        {"category": "task", "intents": ["code", "shell"],       "keywords": ["task", "list", "todos"]},
-    "task_get":         {"category": "task", "intents": ["code", "shell"],       "keywords": ["task", "get", "detail"]},
+    # Tasks (personal productivity — also match recall/control for reminder workflows)
+    "task_create":      {"category": "task", "intents": ["recall", "control"], "keywords": ["task", "todo", "create", "add task"]},
+    "task_update":      {"category": "task", "intents": ["recall", "control"], "keywords": ["task", "update", "complete", "done"]},
+    "task_list":        {"category": "task", "intents": ["recall", "control"], "keywords": ["task", "list", "todos", "show tasks"]},
+    "task_get":         {"category": "task", "intents": ["recall", "control"], "keywords": ["task", "get", "detail", "show task"]},
     # GitHub
     "github_search":    {"category": "web",  "intents": ["search", "code"],      "keywords": ["github", "repo", "repository"]},
     "create_pr":        {"category": "git",  "intents": ["git"],                 "keywords": ["pr", "pull request", "merge", "review"]},
@@ -2508,10 +2510,14 @@ TOOL_REGISTRY = {
     "fill_pdf_form":              {"category": "file", "intents": ["file_op"], "keywords": ["fill", "form", "pdf form", "application", "complete form"]},
     "get_pdf_info":               {"category": "file", "intents": ["file_op"], "keywords": ["pdf", "info", "metadata", "pages", "fields"]},
     # Email tools
-    "read_emails":                {"category": "web", "intents": ["search", "control"], "keywords": ["email", "inbox", "read mail", "check email", "messages"]},
-    "send_email":                 {"category": "web", "intents": ["control"], "keywords": ["send", "email", "mail", "compose"]},
-    "search_emails":              {"category": "web", "intents": ["search"], "keywords": ["search", "email", "find email", "look for mail"]},
-    "get_email_status":           {"category": "web", "intents": ["control"], "keywords": ["email", "status", "configured", "check email setup"]},
+    "read_emails":                {"category": "web", "intents": ["email", "search", "control"], "keywords": ["email", "inbox", "read mail", "check email", "messages"]},
+    "send_email":                 {"category": "web", "intents": ["email", "control"], "keywords": ["send", "email", "mail", "compose"]},
+    "search_emails":              {"category": "web", "intents": ["email", "search"], "keywords": ["search", "email", "find email", "look for mail"]},
+    "get_email_status":           {"category": "web", "intents": ["email", "control"], "keywords": ["email", "status", "configured", "check email setup"]},
+    # Calendar tools
+    "get_calendar_events":        {"category": "info", "intents": ["calendar"], "keywords": ["calendar", "events", "schedule", "agenda", "appointments", "today", "tomorrow", "this week", "upcoming", "what do i have", "what's on"]},
+    "create_calendar_event":      {"category": "info", "intents": ["calendar"], "keywords": ["create event", "add to calendar", "schedule", "meeting", "appointment", "new event"]},
+    "get_calendar_status":        {"category": "info", "intents": ["calendar", "control"], "keywords": ["calendar status", "connected calendar", "check calendar setup"]},
     # Download + app tools
     "download_file":              {"category": "desktop", "intents": ["control", "file_op"], "keywords": ["download", "get", "fetch", "url", "save as"]},
     "download_video":             {"category": "desktop", "intents": ["control"], "keywords": ["download", "video", "youtube", "yt-dlp"]},
@@ -2529,6 +2535,38 @@ TOOL_REGISTRY = {
     "open_antigravity":           {"category": "desktop", "intents": ["control", "code"], "keywords": ["antigravity", "ide", "editor", "open ide"]},
     "get_wake_word_status":       {"category": "desktop", "intents": ["control"], "keywords": ["wake", "wake word", "hey jarvis", "voice", "status"]},
 }
+
+# Tools gated behind --experimental flag (unreliable, OS-dependent, or hardware-dependent)
+EXPERIMENTAL_TOOLS = {
+    # ComfyUI — requires local ComfyUI server running
+    "generate_image_comfyui", "get_comfyui_models", "get_comfyui_status",
+    "start_comfyui", "stop_comfyui",
+    # Desktop control — OS-dependent, many failure modes
+    "media_play_pause", "media_next_track", "media_previous_track",
+    "volume_up", "volume_down", "volume_mute",
+    "open_app", "focus_app", "press_keys",
+    "whatsapp_open_chat", "discord_join_voice",
+    # Vision/camera — hardware-dependent
+    "look_at_me", "analyze_what_i_see", "analyze_face_symmetry",
+    # Claude Code delegation — requires separate setup
+    "delegate_to_claude", "check_claude_available",
+    # System setup — OS-dependent, potentially destructive
+    "setup_autostart",
+}
+
+# Globally toggled by CLI --experimental flag
+_experimental_enabled = False
+
+
+def set_experimental(enabled: bool = True):
+    """Enable or disable experimental tools globally."""
+    global _experimental_enabled
+    _experimental_enabled = enabled
+
+
+def is_experimental_enabled() -> bool:
+    """Check if experimental mode is enabled."""
+    return _experimental_enabled
 
 # Always include these tools as fallback
 _ALWAYS_INCLUDE = {"read_file"}
@@ -2584,6 +2622,10 @@ def select_tools(intent_str: str, message: str, max_tools: int = 8) -> list:
         # Always-include tools get a base score
         if tool_name in _ALWAYS_INCLUDE:
             score = max(score, 0.5)
+
+        # Skip experimental tools unless explicitly enabled
+        if not _experimental_enabled and tool_name in EXPERIMENTAL_TOOLS:
+            continue
 
         if score > 0:
             scores[tool_name] = score

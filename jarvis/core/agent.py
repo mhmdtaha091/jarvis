@@ -45,6 +45,20 @@ def _get_brain_tools():
         find_project_connections, get_project_tags, get_second_brain_stats,
         resolve_project,
     )
+# Calendar (lazy import to avoid startup delays)
+def _get_calendar_tools():
+    """Lazy import of calendar tools."""
+    from jarvis.skills.calendar_tools import (
+        get_calendar_events, create_calendar_event, get_calendar_status,
+    )
+    return get_calendar_events, create_calendar_event, get_calendar_status
+# Email tools (lazy import to avoid startup delays)
+def _get_email_tools():
+    """Lazy import of email tools."""
+    from jarvis.skills.email_tools import (
+        read_emails, send_email, search_emails, get_email_status,
+    )
+    return read_emails, send_email, search_emails, get_email_status
 # Media generation (lazy import to avoid startup delays)
 def _get_media_tools():
     """Lazy import of media tools."""
@@ -1515,6 +1529,10 @@ TOOL ORDERING RULES:
             "send_email": {"required": ["to", "subject", "body"], "types": {"to": str, "subject": str, "body": str, "cc": str, "bcc": str}},
             "search_emails": {"required": ["query"], "types": {"query": str, "folder": str, "limit": int}},
             "get_email_status": {"required": [], "types": {}},
+            # Calendar tools
+            "get_calendar_events": {"required": [], "types": {"days": int, "source": str}},
+            "create_calendar_event": {"required": ["title", "start"], "types": {"title": str, "start": str, "end": str, "all_day": bool, "location": str, "description": str}},
+            "get_calendar_status": {"required": [], "types": {}},
             # Download + app tools
             "download_file": {"required": ["url"], "types": {"url": str, "output_path": str, "filename": str}},
             "download_video": {"required": ["url"], "types": {"url": str, "output_path": str, "quality": str}},
@@ -1702,6 +1720,27 @@ TOOL ORDERING RULES:
                 "discord_join_voice": discord_join_voice,
                 "press_keys": press_keys,
                 "type_text": type_text,
+            })
+
+        # Add calendar tools (lazy loaded)
+        CALENDAR_TOOLS = ["get_calendar_events", "create_calendar_event", "get_calendar_status"]
+        if tool_name in CALENDAR_TOOLS:
+            get_calendar_events, create_calendar_event, get_calendar_status = _get_calendar_tools()
+            tool_map.update({
+                "get_calendar_events": get_calendar_events,
+                "create_calendar_event": create_calendar_event,
+                "get_calendar_status": get_calendar_status,
+            })
+
+        # Add email tools (lazy loaded)
+        EMAIL_TOOL_NAMES = ["read_emails", "send_email", "search_emails", "get_email_status"]
+        if tool_name in EMAIL_TOOL_NAMES:
+            read_emails, send_email, search_emails, get_email_status = _get_email_tools()
+            tool_map.update({
+                "read_emails": read_emails,
+                "send_email": send_email,
+                "search_emails": search_emails,
+                "get_email_status": get_email_status,
             })
 
         # Add vision/camera tools (lazy loaded)
@@ -2517,6 +2556,29 @@ TOOL ORDERING RULES:
             })
         except Exception:
             pass  # Second Brain not available
+
+        # Calendar tools (lazy loaded)
+        try:
+            get_calendar_events, create_calendar_event, get_calendar_status = _get_calendar_tools()
+            tool_map.update({
+                "get_calendar_events": get_calendar_events,
+                "create_calendar_event": create_calendar_event,
+                "get_calendar_status": get_calendar_status,
+            })
+        except Exception:
+            pass  # Calendar not available
+
+        # Email tools (lazy loaded)
+        try:
+            read_emails, send_email, search_emails, get_email_status = _get_email_tools()
+            tool_map.update({
+                "read_emails": read_emails,
+                "send_email": send_email,
+                "search_emails": search_emails,
+                "get_email_status": get_email_status,
+            })
+        except Exception:
+            pass  # Email not available
 
         # ComfyUI local generation (lazy loaded)
         try:

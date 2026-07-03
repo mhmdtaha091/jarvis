@@ -31,6 +31,8 @@ class Intent(Enum):
     MUSIC_GEN = "music_gen"          # Music generation (create music, song)
     NEWS = "news"                    # Current news/events
     FINANCE = "finance"              # Financial data (prices, stocks, crypto)
+    CALENDAR = "calendar"            # Calendar queries (events, schedule, agenda)
+    EMAIL = "email"                  # Email operations (read, send, triage, inbox)
     UNKNOWN = "unknown"
 
 
@@ -84,7 +86,7 @@ Message: "{message}"
 Output this exact JSON structure:
 {{"intent": "<intent>", "confidence": <0.0-1.0>, "reasoning_level": "<level>", "requires_tools": <bool>, "suggested_tools": [<tools>]}}
 
-Intents: chat, search, weather, time_date, file_op, code, git, shell, calculate, recall, news, finance, vision, image_gen, video_gen, music_gen, unknown
+Intents: chat, search, weather, time_date, file_op, code, git, shell, calculate, recall, news, finance, calendar, email, vision, image_gen, video_gen, music_gen, unknown
 
 reasoning_level:
 - "fast" = greetings, simple facts, quick info, yes/no questions
@@ -105,6 +107,8 @@ suggested_tools (only if requires_tools=true):
 - shell: run_command
 - calculate: calculate
 - recall: recall_memory
+- calendar: get_calendar_events, create_calendar_event
+- email: read_emails, send_email, search_emails
 - image_gen: generate_image
 - video_gen: generate_video
 - music_gen: generate_music
@@ -162,6 +166,15 @@ Output JSON only, no explanation:'''
         Intent.VISION: [r'\bwhat\'?s?\s+in\s+(this|the)\s+image\b', r'\banalyze\s+(this|the)\s+image\b',
                        r'\bdescribe\s+(this|the)\s+(image|picture|photo)\b', r'\bcan\s+you\s+see\b',
                        r'\blook\s+at\s+(this|the)\b', r'\bwhat\s+do\s+you\s+see\b'],
+        Intent.CALENDAR: [r'\bcalendar\b', r'\bevents?\b.*\b(today|tomorrow|next|upcoming|this week)\b',
+                          r'\bschedule\b', r'\bagenda\b', r'\bappointments?\b',
+                          r'\bwhat\b.*\b(on|for)\b.*\b(today|tomorrow|this week)\b',
+                          r'\bcreate\b.*\b(event|meeting|appointment)\b',
+                          r'\badd\b.*\b(to\s+)?calendar\b'],
+        Intent.EMAIL: [r'\bemail\b', r'\binbox\b', r'\bmail\b', r'\bunread\b',
+                       r'\bsend\b.*\bemail\b', r'\bcheck\b.*\b(mail|inbox|messages)\b',
+                       r'\bcompose\b.*\b(email|mail)\b', r'\breply\b.*\b(email|mail)\b',
+                       r'\bemail\b.*\b(summary|triage|digest)\b'],
     }
 
     # Tools mapping for each intent
@@ -177,6 +190,8 @@ Output JSON only, no explanation:'''
         Intent.FINANCE: ["get_gold_price", "web_search"],
         Intent.CODE: ["read_file", "write_file", "edit_file", "search_files", "get_project_structure"],
         Intent.RECALL: ["recall_memory"],
+        Intent.CALENDAR: ["get_calendar_events", "create_calendar_event", "get_calendar_status"],
+        Intent.EMAIL: ["read_emails", "send_email", "search_emails", "get_email_status"],
         # Multimodal
         Intent.IMAGE_GEN: ["generate_image", "generate_image_comfyui"],
         Intent.VIDEO_GEN: ["generate_video"],
@@ -432,7 +447,7 @@ Output JSON only, no explanation:'''
                 return ReasoningLevel.DEEP
 
         # Intent-based defaults
-        if intent in [Intent.WEATHER, Intent.TIME_DATE, Intent.CALCULATE]:
+        if intent in [Intent.WEATHER, Intent.TIME_DATE, Intent.CALCULATE, Intent.CALENDAR, Intent.EMAIL]:
             return ReasoningLevel.FAST
         if intent in [Intent.CODE, Intent.FILE_OP] and len(message) > 100:
             return ReasoningLevel.DEEP
