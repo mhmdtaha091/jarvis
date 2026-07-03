@@ -49,6 +49,9 @@ config/secrets.yaml
 Thumbs.db
 ehthumbs.db
 
+# Node
+node_modules/
+
 # Temp files
 *.tmp
 *.temp

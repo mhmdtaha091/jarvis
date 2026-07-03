@@ -4,7 +4,8 @@
 
 <p align="center">
   A local-first personal AI assistant powered by Ollama.<br>
-  Multi-provider support, 35+ tools, multimodal generation, intent-based routing, persistent memory, RAG, and voice I/O.
+  Multi-provider support, 35+ tools, multimodal generation, intent-based routing, persistent memory, RAG, and voice I/O.<br><br>
+  <strong>Built on <a href="https://github.com/rezaulhreza/jarvis">rezaulhreza/jarvis</a></strong> — extended with proactive scheduling, reliability hardening, Gmail/Calendar integrations, and a knowledge-graph memory backend.
 </p>
 
 ## Features

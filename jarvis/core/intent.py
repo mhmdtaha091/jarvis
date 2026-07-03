@@ -178,7 +178,7 @@ Output JSON only, no explanation:'''
         Intent.CODE: ["read_file", "write_file", "edit_file", "search_files", "get_project_structure"],
         Intent.RECALL: ["recall_memory"],
         # Multimodal
-        Intent.IMAGE_GEN: ["generate_image"],
+        Intent.IMAGE_GEN: ["generate_image", "generate_image_comfyui"],
         Intent.VIDEO_GEN: ["generate_video"],
         Intent.MUSIC_GEN: ["generate_music"],
         Intent.VISION: ["analyze_image"],

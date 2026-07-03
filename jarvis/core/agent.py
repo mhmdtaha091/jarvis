@@ -32,11 +32,105 @@ from .tools import (
     # PR
     create_pr, update_pr,
 )
+# Second Brain knowledge graph (lazy import to avoid startup delays)
+def _get_brain_tools():
+    """Lazy import of Second Brain knowledge graph tools."""
+    from jarvis.skills.second_brain import (
+        search_all_projects, get_project_info, list_all_projects,
+        find_project_connections, get_project_tags, get_second_brain_stats,
+        resolve_project,
+    )
+    return (
+        search_all_projects, get_project_info, list_all_projects,
+        find_project_connections, get_project_tags, get_second_brain_stats,
+        resolve_project,
+    )
 # Media generation (lazy import to avoid startup delays)
 def _get_media_tools():
     """Lazy import of media tools."""
     from jarvis.skills.media_gen import generate_image, generate_video, generate_music, analyze_image
     return generate_image, generate_video, generate_music, analyze_image
+# ComfyUI local generation (lazy import to avoid startup delays)
+def _get_comfyui_tools():
+    """Lazy import of ComfyUI local generation tools."""
+    from jarvis.skills.comfyui_gen import (
+        generate_image_comfyui, get_comfyui_models, get_comfyui_status,
+        start_comfyui, stop_comfyui,
+    )
+    return generate_image_comfyui, get_comfyui_models, get_comfyui_status, start_comfyui, stop_comfyui
+# Desktop control (lazy import to avoid startup delays)
+def _get_desktop_tools():
+    """Lazy import of desktop control tools."""
+    from jarvis.skills.desktop import open_browser, open_in_editor, get_system_info
+    return open_browser, open_in_editor, get_system_info
+
+def _get_desktop_control_tools():
+    """Lazy import of voice-first desktop control tools (media, apps, keyboard)."""
+    from jarvis.skills.desktop_control import (
+        media_play_pause, media_next_track, media_previous_track, media_stop,
+        volume_up, volume_down, volume_mute,
+        open_app, focus_app,
+        whatsapp_open_chat, discord_join_voice,
+        press_keys, type_text,
+    )
+    return (
+        media_play_pause, media_next_track, media_previous_track, media_stop,
+        volume_up, volume_down, volume_mute,
+        open_app, focus_app,
+        whatsapp_open_chat, discord_join_voice,
+        press_keys, type_text,
+    )
+
+def _get_vision_tools():
+    """Lazy import of webcam vision tools."""
+    from jarvis.skills.vision_camera import look_at_me, analyze_what_i_see, analyze_face_symmetry
+    return look_at_me, analyze_what_i_see, analyze_face_symmetry
+# Claude Code delegation (lazy import to avoid startup delays)
+def _get_claude_code_tools():
+    """Lazy import of Claude Code delegation tools."""
+    from jarvis.skills.claude_code import check_claude_available, delegate_to_claude
+    return check_claude_available, delegate_to_claude
+# Workspace management (lazy import to avoid startup delays)
+def _get_workspace_tools():
+    """Lazy import of workspace management tools."""
+    from jarvis.skills.workspace import create_workspace, clone_workspace
+    return create_workspace, clone_workspace
+# PDF tools (lazy import to avoid startup delays)
+def _get_pdf_tools():
+    """Lazy import of PDF tools."""
+    from jarvis.skills.pdf_tools import (
+        read_pdf, create_pdf, improve_resume, fill_pdf_form, get_pdf_info,
+    )
+    return read_pdf, create_pdf, improve_resume, fill_pdf_form, get_pdf_info
+# Email tools (lazy import to avoid startup delays)
+def _get_email_tools():
+    """Lazy import of email tools."""
+    from jarvis.skills.email_tools import (
+        read_emails, send_email, search_emails, get_email_status,
+    )
+    return read_emails, send_email, search_emails, get_email_status
+# Download + app tools (lazy import to avoid startup delays)
+def _get_download_tools():
+    """Lazy import of download and app automation tools."""
+    from jarvis.skills.download_tools import (
+        download_file, download_video, launch_app,
+    )
+    return download_file, download_video, launch_app
+# Day planner tools (lazy import to avoid startup delays)
+def _get_planner_tools():
+    """Lazy import of day planning and memory tools."""
+    from jarvis.skills.day_planner import (
+        plan_my_day, add_reminder, get_reminders, complete_reminder,
+        learn_fact, recall_facts, get_day_summary,
+    )
+    return plan_my_day, add_reminder, get_reminders, complete_reminder, learn_fact, recall_facts, get_day_summary
+# System setup tools (lazy import to avoid startup delays)
+def _get_system_setup_tools():
+    """Lazy import of system setup tools."""
+    from jarvis.skills.system_setup import (
+        setup_autostart, open_antigravity, get_wake_word_status,
+    )
+    return setup_autostart, open_antigravity, get_wake_word_status
 from .intent import IntentClassifier, Intent, ReasoningLevel, ClassifiedIntent
 from .tool_executor import AsyncToolExecutor, ToolResult
 
@@ -67,6 +161,13 @@ class Agent:
         "write_file", "edit_file", "run_command", "apply_patch",
         "git_commit", "git_add", "git_stash", "git_branch",
         "save_memory", "create_pr", "update_pr",
+        "start_comfyui", "stop_comfyui",  # System process management
+        "delegate_to_claude",              # Spawns external AI agent
+        "create_workspace", "clone_workspace",  # Filesystem artifacts
+        "create_pdf", "fill_pdf_form",          # File creation operations
+        "send_email",                            # External communication
+        "launch_app",                            # External process management
+        "setup_autostart", "open_antigravity",   # System configuration
     }
 
     def __init__(self, provider, project_root: Path, ui=None, config: dict | None = None, permissions=None):
@@ -753,6 +854,45 @@ TASKS:
   task_list       - {"tool": "task_list"}
   task_get        - {"tool": "task_get", "task_id": "1"}
 
+COMFYUI (LOCAL IMAGE GENERATION):
+  generate_image_comfyui - {"tool": "generate_image_comfyui", "prompt": "...", "model": "realistic", "face_image": "path", "reference_image": "path", "pose_image": "path"}
+  get_comfyui_models     - {"tool": "get_comfyui_models"}
+  get_comfyui_status     - {"tool": "get_comfyui_status"}
+
+KNOWLEDGE GRAPH:
+  resolve_project  - {"tool": "resolve_project", "query": "natural language description of a project"}
+
+DESKTOP CONTROL:
+  open_browser    - {"tool": "open_browser", "url": "http://127.0.0.1:8188", "browser": "chrome"}
+  open_in_editor  - {"tool": "open_in_editor", "path": "D:/Projects/my-project", "editor": "code"}
+  get_system_info - {"tool": "get_system_info"}
+
+CLAUDE CODE DELEGATION:
+  check_claude_available - {"tool": "check_claude_available"}
+  delegate_to_claude     - {"tool": "delegate_to_claude", "task": "refactor the auth module", "project_path": "D:/Projects/my-project", "model": "sonnet"}
+
+WORKSPACE MANAGEMENT:
+  create_workspace - {"tool": "create_workspace", "name": "my-project", "template": "python", "description": "A new project"}
+  clone_workspace  - {"tool": "clone_workspace", "repo_url": "https://github.com/user/repo.git", "target_name": "my-clone"}
+
+PDF TOOLS:
+  read_pdf       - {"tool": "read_pdf", "file_path": "path/to/file.pdf", "pages": "1-3"}
+  create_pdf     - {"tool": "create_pdf", "content": "document text", "output_path": "output.pdf", "title": "Title"}
+  improve_resume - {"tool": "improve_resume", "resume_path": "path/to/resume.pdf", "target_role": "software engineer"}
+  fill_pdf_form  - {"tool": "fill_pdf_form", "template_path": "form.pdf", "output_path": "filled.pdf", "field_values": "name=John\\nemail=john@example.com"}
+  get_pdf_info   - {"tool": "get_pdf_info", "file_path": "document.pdf"}
+
+EMAIL:
+  read_emails      - {"tool": "read_emails", "folder": "INBOX", "limit": 10, "unread_only": true}
+  send_email       - {"tool": "send_email", "to": "boss@company.com", "subject": "Meeting", "body": "Hi..."}
+  search_emails    - {"tool": "search_emails", "query": "invoice"}
+  get_email_status - {"tool": "get_email_status"}
+
+DOWNLOADS & APPS:
+  download_file   - {"tool": "download_file", "url": "https://example.com/file.zip", "output_path": "~/Downloads"}
+  download_video  - {"tool": "download_video", "url": "https://youtube.com/watch?v=...", "quality": "best"}
+  launch_app      - {"tool": "launch_app", "app_name": "blender", "file_path": "model.blend"}
+
 RULES:
 1. For current events/news/prices: USE web_search
 2. For code questions: read_file FIRST, never guess
@@ -777,6 +917,30 @@ TOOL ORDERING RULES:
         "task_create", "task_update", "task_list", "task_get", "github_search",
         "generate_image", "generate_video", "generate_music", "analyze_image",
         "create_pr", "update_pr",
+        # Second Brain knowledge graph
+        "search_all_projects", "get_project_info", "list_all_projects",
+        "find_project_connections", "get_project_tags", "get_second_brain_stats",
+        "resolve_project",
+        # ComfyUI local generation
+        "generate_image_comfyui", "get_comfyui_models", "get_comfyui_status",
+        "start_comfyui", "stop_comfyui",
+        # Desktop control
+        "open_browser", "open_in_editor", "get_system_info",
+        # Claude Code delegation
+        "check_claude_available", "delegate_to_claude",
+        # Workspace management
+        "create_workspace", "clone_workspace",
+        # PDF tools
+        "read_pdf", "create_pdf", "improve_resume", "fill_pdf_form", "get_pdf_info",
+        # Email tools
+        "read_emails", "send_email", "search_emails", "get_email_status",
+        # Download + app tools
+        "download_file", "download_video", "launch_app",
+        # Day planner + memory
+        "plan_my_day", "add_reminder", "get_reminders", "complete_reminder",
+        "learn_fact", "recall_facts", "get_day_summary",
+        # System setup
+        "setup_autostart", "open_antigravity", "get_wake_word_status",
     }
 
     def _has_tool_call_syntax(self, text: str) -> bool:
@@ -1155,7 +1319,7 @@ TOOL ORDERING RULES:
         elif tool_name == "task_update":
             task_id = args.get("task_id", "")
             status = args.get("status", "")
-            return f"Update task #{task_id}" + (f" → {status}" if status else "")
+            return f"Update task #{task_id}" + (f" -> {status}" if status else "")
 
         elif tool_name == "task_list":
             return "List tasks"
@@ -1177,6 +1341,23 @@ TOOL ORDERING RULES:
                 parts.append("description")
             pr_num = args.get("pr_number", "current")
             return f"Update PR #{pr_num}: {', '.join(parts) if parts else 'no changes'}"
+
+        # Second Brain knowledge graph
+        elif tool_name == "search_all_projects":
+            query = args.get("query", "")[:30]
+            return f"Search projects: '{query}'"
+        elif tool_name == "get_project_info":
+            name = args.get("project_name", "")[:30]
+            return f"Project info: {name}"
+        elif tool_name == "list_all_projects":
+            return "List all projects"
+        elif tool_name == "find_project_connections":
+            name = args.get("project_name", "")[:30]
+            return f"Connections: {name}"
+        elif tool_name == "get_project_tags":
+            return "Get project tags"
+        elif tool_name == "get_second_brain_stats":
+            return "Second Brain stats"
 
         return f"{tool_name}()"
 
@@ -1299,6 +1480,57 @@ TOOL ORDERING RULES:
             "get_project_overview": {"required": [], "types": {}},
             "create_pr": {"required": ["title"], "types": {"title": str, "body": str, "base": str}},
             "update_pr": {"required": [], "types": {"title": str, "body": str, "pr_number": int}},
+            # Second Brain knowledge graph
+            "search_all_projects": {"required": ["query"], "types": {"query": str, "max_results": int}},
+            "get_project_info": {"required": ["project_name"], "types": {"project_name": str}},
+            "list_all_projects": {"required": [], "types": {}},
+            "find_project_connections": {"required": ["project_name"], "types": {"project_name": str}},
+            "get_project_tags": {"required": [], "types": {}},
+            "get_second_brain_stats": {"required": [], "types": {}},
+            "resolve_project": {"required": ["query"], "types": {"query": str}},
+            # ComfyUI local generation
+            "generate_image_comfyui": {"required": ["prompt"], "types": {"prompt": str, "face_image": str, "reference_image": str, "pose_image": str, "model": str, "negative": str, "width": int, "height": int, "seed": int, "steps": int, "cfg": float, "ipadapter_weight": float, "controlnet_strength": float}},
+            "get_comfyui_models": {"required": [], "types": {}},
+            "get_comfyui_status": {"required": [], "types": {}},
+            "start_comfyui": {"required": [], "types": {"comfyui_path": str}},
+            "stop_comfyui": {"required": [], "types": {}},
+            # Desktop control
+            "open_browser": {"required": ["url"], "types": {"url": str, "browser": str}},
+            "open_in_editor": {"required": ["path"], "types": {"path": str, "editor": str}},
+            "get_system_info": {"required": [], "types": {}},
+            # Claude Code delegation
+            "check_claude_available": {"required": [], "types": {}},
+            "delegate_to_claude": {"required": ["task"], "types": {"task": str, "project_path": str, "model": str, "extra_args": str}},
+            # Workspace management
+            "create_workspace": {"required": ["name"], "types": {"name": str, "template": str, "parent_path": str, "description": str}},
+            "clone_workspace": {"required": ["repo_url"], "types": {"repo_url": str, "target_name": str, "parent_path": str}},
+            # PDF tools
+            "read_pdf": {"required": ["file_path"], "types": {"file_path": str, "pages": str}},
+            "create_pdf": {"required": ["content", "output_path"], "types": {"content": str, "output_path": str, "title": str}},
+            "improve_resume": {"required": [], "types": {"resume_path": str, "target_role": str, "output_path": str}},
+            "fill_pdf_form": {"required": ["template_path", "output_path", "field_values"], "types": {"template_path": str, "output_path": str, "field_values": str}},
+            "get_pdf_info": {"required": ["file_path"], "types": {"file_path": str}},
+            # Email tools
+            "read_emails": {"required": [], "types": {"folder": str, "limit": int, "unread_only": bool, "search_term": str}},
+            "send_email": {"required": ["to", "subject", "body"], "types": {"to": str, "subject": str, "body": str, "cc": str, "bcc": str}},
+            "search_emails": {"required": ["query"], "types": {"query": str, "folder": str, "limit": int}},
+            "get_email_status": {"required": [], "types": {}},
+            # Download + app tools
+            "download_file": {"required": ["url"], "types": {"url": str, "output_path": str, "filename": str}},
+            "download_video": {"required": ["url"], "types": {"url": str, "output_path": str, "quality": str}},
+            "launch_app": {"required": ["app_name"], "types": {"app_name": str, "file_path": str}},
+            # Day planner + memory
+            "plan_my_day": {"required": [], "types": {"date": str, "tasks": str}},
+            "add_reminder": {"required": ["text"], "types": {"text": str, "when": str, "priority": str}},
+            "get_reminders": {"required": [], "types": {"include_done": bool}},
+            "complete_reminder": {"required": ["reminder_id"], "types": {"reminder_id": int}},
+            "learn_fact": {"required": ["fact"], "types": {"fact": str, "category": str, "source": str}},
+            "recall_facts": {"required": [], "types": {"query": str, "category": str, "limit": int}},
+            "get_day_summary": {"required": [], "types": {"date": str}},
+            # System setup
+            "setup_autostart": {"required": [], "types": {"enable": bool}},
+            "open_antigravity": {"required": [], "types": {"project_path": str, "with_terminal": bool, "with_claude": bool}},
+            "get_wake_word_status": {"required": [], "types": {}},
         }
 
         schema = tool_schemas.get(tool_name)
@@ -1394,6 +1626,23 @@ TOOL ORDERING RULES:
             "update_pr": update_pr,
         }
 
+        # Add Second Brain tools (lazy loaded)
+        if tool_name in ["search_all_projects", "get_project_info", "list_all_projects",
+                         "find_project_connections", "get_project_tags", "get_second_brain_stats",
+                         "resolve_project"]:
+            (search_all_projects, get_project_info, list_all_projects,
+             find_project_connections, get_project_tags, get_second_brain_stats,
+             resolve_project) = _get_brain_tools()
+            tool_map.update({
+                "search_all_projects": search_all_projects,
+                "get_project_info": get_project_info,
+                "list_all_projects": list_all_projects,
+                "find_project_connections": find_project_connections,
+                "get_project_tags": get_project_tags,
+                "get_second_brain_stats": get_second_brain_stats,
+                "resolve_project": resolve_project,
+            })
+
         # Add media tools (lazy loaded)
         if tool_name in ["generate_image", "generate_video", "generate_music", "analyze_image"]:
             generate_image, generate_video, generate_music, analyze_image = _get_media_tools()
@@ -1402,6 +1651,137 @@ TOOL ORDERING RULES:
                 "generate_video": generate_video,
                 "generate_music": generate_music,
                 "analyze_image": analyze_image,
+            })
+
+        # Add ComfyUI tools (lazy loaded)
+        if tool_name in ["generate_image_comfyui", "get_comfyui_models", "get_comfyui_status",
+                         "start_comfyui", "stop_comfyui"]:
+            generate_image_comfyui, get_comfyui_models, get_comfyui_status, start_comfyui, stop_comfyui = _get_comfyui_tools()
+            tool_map.update({
+                "generate_image_comfyui": generate_image_comfyui,
+                "get_comfyui_models": get_comfyui_models,
+                "get_comfyui_status": get_comfyui_status,
+                "start_comfyui": start_comfyui,
+                "stop_comfyui": stop_comfyui,
+            })
+
+        # Add desktop tools (lazy loaded)
+        if tool_name in ["open_browser", "open_in_editor", "get_system_info"]:
+            open_browser, open_in_editor, get_system_info = _get_desktop_tools()
+            tool_map.update({
+                "open_browser": open_browser,
+                "open_in_editor": open_in_editor,
+                "get_system_info": get_system_info,
+            })
+
+        # Add voice-first desktop control tools (media, apps, keyboard)
+        DESKTOP_CONTROL_TOOLS = [
+            "media_play_pause", "media_next_track", "media_previous_track", "media_stop",
+            "volume_up", "volume_down", "volume_mute",
+            "open_app", "focus_app",
+            "whatsapp_open_chat", "discord_join_voice",
+            "press_keys", "type_text",
+        ]
+        if tool_name in DESKTOP_CONTROL_TOOLS:
+            (media_play_pause, media_next_track, media_previous_track, media_stop,
+             volume_up, volume_down, volume_mute,
+             open_app, focus_app,
+             whatsapp_open_chat, discord_join_voice,
+             press_keys, type_text) = _get_desktop_control_tools()
+            tool_map.update({
+                "media_play_pause": media_play_pause,
+                "media_next_track": media_next_track,
+                "media_previous_track": media_previous_track,
+                "media_stop": media_stop,
+                "volume_up": volume_up,
+                "volume_down": volume_down,
+                "volume_mute": volume_mute,
+                "open_app": open_app,
+                "focus_app": focus_app,
+                "whatsapp_open_chat": whatsapp_open_chat,
+                "discord_join_voice": discord_join_voice,
+                "press_keys": press_keys,
+                "type_text": type_text,
+            })
+
+        # Add vision/camera tools (lazy loaded)
+        VISION_TOOLS = ["look_at_me", "analyze_what_i_see", "analyze_face_symmetry"]
+        if tool_name in VISION_TOOLS:
+            look_at_me, analyze_what_i_see, analyze_face_symmetry = _get_vision_tools()
+            tool_map.update({
+                "look_at_me": look_at_me,
+                "analyze_what_i_see": analyze_what_i_see,
+                "analyze_face_symmetry": analyze_face_symmetry,
+            })
+
+        # Add Claude Code tools (lazy loaded)
+        if tool_name in ["check_claude_available", "delegate_to_claude"]:
+            check_claude_available, delegate_to_claude = _get_claude_code_tools()
+            tool_map.update({
+                "check_claude_available": check_claude_available,
+                "delegate_to_claude": delegate_to_claude,
+            })
+
+        # Add workspace tools (lazy loaded)
+        if tool_name in ["create_workspace", "clone_workspace"]:
+            create_workspace, clone_workspace = _get_workspace_tools()
+            tool_map.update({
+                "create_workspace": create_workspace,
+                "clone_workspace": clone_workspace,
+            })
+
+        # Add PDF tools (lazy loaded)
+        if tool_name in ["read_pdf", "create_pdf", "improve_resume", "fill_pdf_form", "get_pdf_info"]:
+            read_pdf, create_pdf, improve_resume, fill_pdf_form, get_pdf_info = _get_pdf_tools()
+            tool_map.update({
+                "read_pdf": read_pdf,
+                "create_pdf": create_pdf,
+                "improve_resume": improve_resume,
+                "fill_pdf_form": fill_pdf_form,
+                "get_pdf_info": get_pdf_info,
+            })
+
+        # Add email tools (lazy loaded)
+        if tool_name in ["read_emails", "send_email", "search_emails", "get_email_status"]:
+            read_emails, send_email, search_emails, get_email_status = _get_email_tools()
+            tool_map.update({
+                "read_emails": read_emails,
+                "send_email": send_email,
+                "search_emails": search_emails,
+                "get_email_status": get_email_status,
+            })
+
+        # Add download tools (lazy loaded)
+        if tool_name in ["download_file", "download_video", "launch_app"]:
+            download_file, download_video, launch_app = _get_download_tools()
+            tool_map.update({
+                "download_file": download_file,
+                "download_video": download_video,
+                "launch_app": launch_app,
+            })
+
+        # Add planner tools (lazy loaded)
+        if tool_name in ["plan_my_day", "add_reminder", "get_reminders", "complete_reminder",
+                         "learn_fact", "recall_facts", "get_day_summary"]:
+            (plan_my_day, add_reminder, get_reminders, complete_reminder,
+             learn_fact, recall_facts, get_day_summary) = _get_planner_tools()
+            tool_map.update({
+                "plan_my_day": plan_my_day,
+                "add_reminder": add_reminder,
+                "get_reminders": get_reminders,
+                "complete_reminder": complete_reminder,
+                "learn_fact": learn_fact,
+                "recall_facts": recall_facts,
+                "get_day_summary": get_day_summary,
+            })
+
+        # Add system setup tools (lazy loaded)
+        if tool_name in ["setup_autostart", "open_antigravity", "get_wake_word_status"]:
+            setup_autostart, open_antigravity, get_wake_word_status = _get_system_setup_tools()
+            tool_map.update({
+                "setup_autostart": setup_autostart,
+                "open_antigravity": open_antigravity,
+                "get_wake_word_status": get_wake_word_status,
             })
 
         if tool_name not in tool_map:
@@ -1415,7 +1795,9 @@ TOOL ORDERING RULES:
             duration = time.time() - start
 
             # Handle media generation results (return dict instead of string)
-            if tool_name in ["generate_image", "generate_video", "generate_music", "analyze_image"]:
+            if tool_name in ["generate_image", "generate_video", "generate_music", "analyze_image",
+                             "generate_image_comfyui", "get_comfyui_models", "get_comfyui_status",
+                             "start_comfyui", "stop_comfyui"]:
                 if isinstance(result, dict):
                     if result.get("success"):
                         # Print media result in terminal
@@ -1425,6 +1807,11 @@ TOOL ORDERING RULES:
                                 "generate_video": "video",
                                 "generate_music": "music",
                                 "analyze_image": "analysis",
+                                "generate_image_comfyui": "image",
+                                "get_comfyui_models": "info",
+                                "get_comfyui_status": "info",
+                                "start_comfyui": "info",
+                                "stop_comfyui": "info",
                             }.get(tool_name, "file")
                             if tool_name == "analyze_image":
                                 # For analysis, just return the text
@@ -1444,7 +1831,7 @@ TOOL ORDERING RULES:
 
             result_preview = (result[:100] + "...") if len(result) > 100 else result
             result_preview = result_preview.replace("\n", " ")
-            print(f"[TOOL] Completed: {tool_name} in {duration:.2f}s → {result_preview}")
+            print(f"[TOOL] Completed: {tool_name} in {duration:.2f}s -> {result_preview}")
             return result
         except Exception as e:
             print(f"[TOOL] ERROR: {tool_name} failed: {e}")
@@ -2113,6 +2500,131 @@ TOOL ORDERING RULES:
             "create_pr": create_pr,
             "update_pr": update_pr,
         }
+
+        # Second Brain knowledge graph (lazy loaded)
+        try:
+            (search_all_projects, get_project_info, list_all_projects,
+             find_project_connections, get_project_tags, get_second_brain_stats,
+             resolve_project) = _get_brain_tools()
+            tool_map.update({
+                "search_all_projects": search_all_projects,
+                "get_project_info": get_project_info,
+                "list_all_projects": list_all_projects,
+                "find_project_connections": find_project_connections,
+                "get_project_tags": get_project_tags,
+                "get_second_brain_stats": get_second_brain_stats,
+                "resolve_project": resolve_project,
+            })
+        except Exception:
+            pass  # Second Brain not available
+
+        # ComfyUI local generation (lazy loaded)
+        try:
+            generate_image_comfyui, get_comfyui_models, get_comfyui_status, start_comfyui, stop_comfyui = _get_comfyui_tools()
+            tool_map.update({
+                "generate_image_comfyui": generate_image_comfyui,
+                "get_comfyui_models": get_comfyui_models,
+                "get_comfyui_status": get_comfyui_status,
+                "start_comfyui": start_comfyui,
+                "stop_comfyui": stop_comfyui,
+            })
+        except Exception:
+            pass  # ComfyUI not available
+
+        # Desktop control (lazy loaded)
+        try:
+            open_browser, open_in_editor, get_system_info = _get_desktop_tools()
+            tool_map.update({
+                "open_browser": open_browser,
+                "open_in_editor": open_in_editor,
+                "get_system_info": get_system_info,
+            })
+        except Exception:
+            pass  # Desktop tools not available
+
+        # Claude Code delegation (lazy loaded)
+        try:
+            check_claude_available, delegate_to_claude = _get_claude_code_tools()
+            tool_map.update({
+                "check_claude_available": check_claude_available,
+                "delegate_to_claude": delegate_to_claude,
+            })
+        except Exception:
+            pass  # Claude Code not available
+
+        # Workspace management (lazy loaded)
+        try:
+            create_workspace, clone_workspace = _get_workspace_tools()
+            tool_map.update({
+                "create_workspace": create_workspace,
+                "clone_workspace": clone_workspace,
+            })
+        except Exception:
+            pass  # Workspace tools not available
+
+        # PDF tools (lazy loaded)
+        try:
+            read_pdf, create_pdf, improve_resume, fill_pdf_form, get_pdf_info = _get_pdf_tools()
+            tool_map.update({
+                "read_pdf": read_pdf,
+                "create_pdf": create_pdf,
+                "improve_resume": improve_resume,
+                "fill_pdf_form": fill_pdf_form,
+                "get_pdf_info": get_pdf_info,
+            })
+        except Exception:
+            pass  # PDF tools not available
+
+        # Email tools (lazy loaded)
+        try:
+            read_emails, send_email, search_emails, get_email_status = _get_email_tools()
+            tool_map.update({
+                "read_emails": read_emails,
+                "send_email": send_email,
+                "search_emails": search_emails,
+                "get_email_status": get_email_status,
+            })
+        except Exception:
+            pass  # Email tools not available
+
+        # Download + app tools (lazy loaded)
+        try:
+            download_file, download_video, launch_app = _get_download_tools()
+            tool_map.update({
+                "download_file": download_file,
+                "download_video": download_video,
+                "launch_app": launch_app,
+            })
+        except Exception:
+            pass  # Download tools not available
+
+        # Day planner + memory (lazy loaded)
+        try:
+            (plan_my_day, add_reminder, get_reminders, complete_reminder,
+             learn_fact, recall_facts, get_day_summary) = _get_planner_tools()
+            tool_map.update({
+                "plan_my_day": plan_my_day,
+                "add_reminder": add_reminder,
+                "get_reminders": get_reminders,
+                "complete_reminder": complete_reminder,
+                "learn_fact": learn_fact,
+                "recall_facts": recall_facts,
+                "get_day_summary": get_day_summary,
+            })
+        except Exception:
+            pass  # Planner tools not available
+
+        # System setup (lazy loaded)
+        try:
+            setup_autostart, open_antigravity, get_wake_word_status = _get_system_setup_tools()
+            tool_map.update({
+                "setup_autostart": setup_autostart,
+                "open_antigravity": open_antigravity,
+                "get_wake_word_status": get_wake_word_status,
+            })
+        except Exception:
+            pass  # System setup tools not available
+
         return tool_map
 
     async def run_async(
@@ -2167,7 +2679,7 @@ TOOL ORDERING RULES:
         tool_map = self._build_tool_map()
         # Add media tools if needed
         msg_lower = user_message.lower()
-        if any(kw in msg_lower for kw in ["draw", "paint", "sketch", "image", "video", "music", "compose", "animate"]):
+        if any(kw in msg_lower for kw in ["draw", "paint", "sketch", "image", "video", "music", "compose", "animate", "comfyui", "stable diffusion"]):
             try:
                 gen_img, gen_vid, gen_mus, analyze_img = _get_media_tools()
                 tool_map.update({
@@ -2175,6 +2687,13 @@ TOOL ORDERING RULES:
                     "generate_video": gen_vid,
                     "generate_music": gen_mus,
                     "analyze_image": analyze_img,
+                })
+                # Also load ComfyUI local tools
+                gen_comfy, models_comfy, status_comfy = _get_comfyui_tools()
+                tool_map.update({
+                    "generate_image_comfyui": gen_comfy,
+                    "get_comfyui_models": models_comfy,
+                    "get_comfyui_status": status_comfy,
                 })
             except Exception:
                 pass

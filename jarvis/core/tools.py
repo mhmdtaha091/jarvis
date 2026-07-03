@@ -2289,6 +2289,22 @@ def github_search(query: str, search_type: str = "repos") -> str:
 
 
 # =============================================================================
+# SECOND BRAIN INTEGRATION (lazy import to avoid circular deps)
+# =============================================================================
+
+def _get_brain_tools():
+    """Lazy import of Second Brain knowledge graph tools."""
+    from jarvis.skills.second_brain import (
+        search_all_projects, get_project_info, list_all_projects,
+        find_project_connections, get_project_tags, get_second_brain_stats,
+    )
+    return (
+        search_all_projects, get_project_info, list_all_projects,
+        find_project_connections, get_project_tags, get_second_brain_stats,
+    )
+
+
+# =============================================================================
 # ALL TOOLS LIST
 # =============================================================================
 
@@ -2342,6 +2358,7 @@ ALL_TOOLS = [
     # PR
     create_pr,
     update_pr,
+    # Second Brain knowledge graph (lazy — imported on first use)
 ]
 
 
@@ -2388,6 +2405,8 @@ _TOOL_FUNC_TO_NAME = {
     github_search: "github_search",
     create_pr: "create_pr",
     update_pr: "update_pr",
+    # Second Brain (lazy — resolved in _execute_tool)
+    # ComfyUI (lazy — resolved in _execute_tool)
 }
 
 TOOL_REGISTRY = {
@@ -2439,6 +2458,76 @@ TOOL_REGISTRY = {
     "github_search":    {"category": "web",  "intents": ["search", "code"],      "keywords": ["github", "repo", "repository"]},
     "create_pr":        {"category": "git",  "intents": ["git"],                 "keywords": ["pr", "pull request", "merge", "review"]},
     "update_pr":        {"category": "git",  "intents": ["git"],                 "keywords": ["pr", "pull request", "update", "edit", "description"]},
+    # Second Brain knowledge graph
+    "search_all_projects":       {"category": "knowledge", "intents": ["search", "code", "recall"], "keywords": ["search", "project", "find", "lookup", "across", "knowledge"]},
+    "get_project_info":           {"category": "knowledge", "intents": ["search", "code", "file_op", "recall"], "keywords": ["project", "info", "about", "describe", "what is", "tell me about"]},
+    "list_all_projects":          {"category": "knowledge", "intents": ["search", "code", "file_op"], "keywords": ["list", "projects", "all", "show", "my projects"]},
+    "find_project_connections":   {"category": "knowledge", "intents": ["search", "code"], "keywords": ["connect", "link", "relat", "depend", "between", "shared"]},
+    "get_project_tags":           {"category": "knowledge", "intents": ["search", "code", "file_op"], "keywords": ["tag", "tech", "stack", "technology", "categor", "framework"]},
+    "get_second_brain_stats":     {"category": "knowledge", "intents": ["search", "code", "file_op"], "keywords": ["stat", "graph", "knowledge", "second brain", "overview", "hub", "orphan"]},
+    "resolve_project":            {"category": "knowledge", "intents": ["search", "control"], "keywords": ["resolve", "find project", "which project", "identify", "match", "locate", "where is"]},
+    # ComfyUI local image generation
+    "generate_image_comfyui":     {"category": "media", "intents": ["image_gen"], "keywords": ["generate", "image", "comfyui", "local", "draw", "create image", "stable diffusion", "txt2img"]},
+    "get_comfyui_models":         {"category": "media", "intents": ["image_gen", "search"], "keywords": ["comfyui", "models", "checkpoints", "list models"]},
+    "get_comfyui_status":         {"category": "media", "intents": ["image_gen", "control"], "keywords": ["comfyui", "status", "running", "gpu", "check"]},
+    "start_comfyui":              {"category": "media", "intents": ["image_gen", "control"], "keywords": ["start", "comfyui", "launch", "run comfy"]},
+    "stop_comfyui":               {"category": "media", "intents": ["image_gen", "control"], "keywords": ["stop", "comfyui", "kill", "shutdown comfy"]},
+    # Desktop control
+    "open_browser":               {"category": "desktop", "intents": ["control"], "keywords": ["open", "browser", "url", "launch", "website", "web", "show me"]},
+    "open_in_editor":             {"category": "desktop", "intents": ["control", "code"], "keywords": ["open in", "editor", "vscode", "code", "ide", "cursor"]},
+    "get_system_info":            {"category": "desktop", "intents": ["control"], "keywords": ["system", "info", "disk", "memory", "os", "specs"]},
+    # Media control (voice-first)
+    "media_play_pause":           {"category": "desktop", "intents": ["control"], "keywords": ["play", "pause", "music", "stop music", "resume"]},
+    "media_next_track":           {"category": "desktop", "intents": ["control"], "keywords": ["skip", "next", "next track", "next song", "skip song"]},
+    "media_previous_track":       {"category": "desktop", "intents": ["control"], "keywords": ["previous", "last song", "go back", "previous track"]},
+    "volume_up":                  {"category": "desktop", "intents": ["control"], "keywords": ["volume", "louder", "increase volume", "turn up"]},
+    "volume_down":                {"category": "desktop", "intents": ["control"], "keywords": ["volume", "quieter", "decrease volume", "turn down", "lower"]},
+    "volume_mute":                {"category": "desktop", "intents": ["control"], "keywords": ["mute", "unmute", "silence", "silent"]},
+    # App control
+    "open_app":                   {"category": "desktop", "intents": ["control"], "keywords": ["open", "launch", "start", "app", "application"]},
+    "focus_app":                  {"category": "desktop", "intents": ["control"], "keywords": ["focus", "switch to", "bring", "go to"]},
+    # Messaging
+    "whatsapp_open_chat":         {"category": "desktop", "intents": ["control"], "keywords": ["whatsapp", "message", "chat", "text", "call on whatsapp"]},
+    "discord_join_voice":         {"category": "desktop", "intents": ["control"], "keywords": ["discord", "voice", "call", "join", "channel"]},
+    # Keyboard
+    "press_keys":                 {"category": "desktop", "intents": ["control"], "keywords": ["press", "shortcut", "key", "type", "keyboard", "hotkey"]},
+    # Vision / Camera
+    "look_at_me":                 {"category": "media", "intents": ["vision", "control"], "keywords": ["look", "see me", "how do i look", "describe me", "camera", "look at me"]},
+    "analyze_what_i_see":         {"category": "media", "intents": ["vision"], "keywords": ["what do you see", "what am i holding", "look at this", "read this", "camera"]},
+    "analyze_face_symmetry":      {"category": "media", "intents": ["vision"], "keywords": ["face", "symmetry", "analyze my face", "how symmetrical", "facial"]},
+    # Claude Code delegation
+    "check_claude_available":     {"category": "desktop", "intents": ["code", "control"], "keywords": ["claude", "check", "available", "installed"]},
+    "delegate_to_claude":         {"category": "desktop", "intents": ["code", "control"], "keywords": ["delegate", "claude code", "claude", "ai agent", "refactor", "complex"]},
+    # Workspace management
+    "create_workspace":           {"category": "workspace", "intents": ["file_op", "code"], "keywords": ["create", "new project", "workspace", "scaffold", "setup project", "start project"]},
+    "clone_workspace":            {"category": "workspace", "intents": ["file_op", "code", "git"], "keywords": ["clone", "repo", "repository", "git clone", "download project"]},
+    # PDF tools
+    "read_pdf":                   {"category": "file", "intents": ["file_op"], "keywords": ["read", "pdf", "document", "resume", "open pdf"]},
+    "create_pdf":                 {"category": "file", "intents": ["file_op"], "keywords": ["create", "pdf", "write pdf", "generate document", "make pdf"]},
+    "improve_resume":             {"category": "file", "intents": ["file_op", "code"], "keywords": ["improve", "resume", "cv", "review", "enhance", "job", "career"]},
+    "fill_pdf_form":              {"category": "file", "intents": ["file_op"], "keywords": ["fill", "form", "pdf form", "application", "complete form"]},
+    "get_pdf_info":               {"category": "file", "intents": ["file_op"], "keywords": ["pdf", "info", "metadata", "pages", "fields"]},
+    # Email tools
+    "read_emails":                {"category": "web", "intents": ["search", "control"], "keywords": ["email", "inbox", "read mail", "check email", "messages"]},
+    "send_email":                 {"category": "web", "intents": ["control"], "keywords": ["send", "email", "mail", "compose"]},
+    "search_emails":              {"category": "web", "intents": ["search"], "keywords": ["search", "email", "find email", "look for mail"]},
+    "get_email_status":           {"category": "web", "intents": ["control"], "keywords": ["email", "status", "configured", "check email setup"]},
+    # Download + app tools
+    "download_file":              {"category": "desktop", "intents": ["control", "file_op"], "keywords": ["download", "get", "fetch", "url", "save as"]},
+    "download_video":             {"category": "desktop", "intents": ["control"], "keywords": ["download", "video", "youtube", "yt-dlp"]},
+    "launch_app":                 {"category": "desktop", "intents": ["control"], "keywords": ["launch", "open", "start", "app", "blender", "photoshop", "app"]},
+    # Day planner + memory
+    "plan_my_day":                {"category": "memory", "intents": ["recall", "control"], "keywords": ["plan", "day", "schedule", "organize", "today"]},
+    "add_reminder":               {"category": "memory", "intents": ["recall"], "keywords": ["remind", "reminder", "remember to", "don't let me forget"]},
+    "get_reminders":              {"category": "memory", "intents": ["recall"], "keywords": ["reminders", "what do I have", "pending", "upcoming"]},
+    "complete_reminder":          {"category": "memory", "intents": ["recall"], "keywords": ["done", "complete", "finish", "mark done"]},
+    "learn_fact":                 {"category": "memory", "intents": ["recall"], "keywords": ["learn", "remember", "save fact", "note this", "store"]},
+    "recall_facts":               {"category": "memory", "intents": ["recall"], "keywords": ["recall", "what do you know", "facts", "learned"]},
+    "get_day_summary":            {"category": "memory", "intents": ["recall", "control"], "keywords": ["summary", "today", "overview", "day summary", "what's up"]},
+    # System setup
+    "setup_autostart":            {"category": "desktop", "intents": ["control"], "keywords": ["auto start", "boot", "startup", "on boot", "persist"]},
+    "open_antigravity":           {"category": "desktop", "intents": ["control", "code"], "keywords": ["antigravity", "ide", "editor", "open ide"]},
+    "get_wake_word_status":       {"category": "desktop", "intents": ["control"], "keywords": ["wake", "wake word", "hey jarvis", "voice", "status"]},
 }
 
 # Always include these tools as fallback
@@ -2451,6 +2540,14 @@ _CATEGORY_GROUPS = {
     "git": ["git_status", "git_diff", "git_log", "git_commit", "git_add", "git_branch", "git_stash", "create_pr", "update_pr"],
     "web": ["web_search", "web_fetch", "get_current_news"],
     "task": ["task_create", "task_update", "task_list", "task_get"],
+    "knowledge": ["search_all_projects", "get_project_info", "list_all_projects", "find_project_connections", "get_project_tags", "get_second_brain_stats", "resolve_project"],
+    "media": ["generate_image_comfyui", "get_comfyui_models", "get_comfyui_status", "start_comfyui", "stop_comfyui"],
+    "desktop": ["open_browser", "open_in_editor", "get_system_info", "check_claude_available", "delegate_to_claude",
+                "media_play_pause", "media_next_track", "media_previous_track", "volume_up", "volume_down", "volume_mute",
+                "open_app", "focus_app", "whatsapp_open_chat", "discord_join_voice", "press_keys",
+                "look_at_me", "analyze_what_i_see", "analyze_face_symmetry"],
+    "workspace": ["create_workspace", "clone_workspace"],
+    "file": ["read_pdf", "create_pdf", "improve_resume", "fill_pdf_form", "get_pdf_info", "read_file", "list_files", "search_files", "write_file", "edit_file", "glob_files", "grep", "get_project_structure"],
 }
 
 

@@ -104,6 +104,9 @@ class WebUI:
 class DummySpinner:
     def __enter__(self): return self
     def __exit__(self, *args): pass
+    def start(self): pass
+    def stop(self): pass
+    def update(self, text: str = ""): pass
 
 
 def create_app() -> FastAPI:
@@ -1208,6 +1211,53 @@ that part and follow the soul above.
         chats = shared_context.list_chats(limit=limit, search=search, user_id=user_id)
         return {"chats": chats}
 
+    @app.post("/api/chat")
+    async def voice_chat(request: Request):
+        """Fast voice chat endpoint. Sends message directly to Ollama, bypasses agent pipeline."""
+        import logging
+        _log = logging.getLogger(__name__)
+        try:
+            data = await request.json()
+            message = data.get("message", "").strip()
+            if not message:
+                return {"error": "Message is required"}
+
+            import re
+            import ollama
+
+            # Use the fast model directly — bypass the heavy Jarvis agent pipeline
+            model = "llama3.2"
+            try:
+                result = ollama.list()
+                available = [m.get("name", "") for m in (result if isinstance(result, list) else result.get("models", []))]
+                # Prefer faster models for voice
+                for pref in ["llama3.2", "llama3.2:3b", "qwen3:4b"]:
+                    if any(pref in a for a in available):
+                        model = pref
+                        break
+            except Exception:
+                pass
+
+            # Run Ollama directly in a thread (it's synchronous)
+            loop = asyncio.get_event_loop()
+            response = await loop.run_in_executor(
+                None,
+                lambda: ollama.chat(
+                    model=model,
+                    messages=[{"role": "user", "content": message}],
+                    options={"temperature": 0.7, "num_predict": 200},
+                )
+            )
+
+            content = response.get("message", {}).get("content", "")
+            # Clean thinking tags
+            content = re.sub(r'<think[^>]*>[\s\S]*?</think>', '', content, flags=re.IGNORECASE)
+            content = re.sub(r'<\/?think[^>]*>', '', content, flags=re.IGNORECASE)
+            return {"response": content.strip() or "I'm here."}
+        except Exception as e:
+            _log.exception("Voice chat error")
+            return {"error": str(e)}
+
     @app.post("/api/chats")
     async def create_chat(request: Request, title: str = "New Chat"):
         """Create a new chat. Cleans up empty chats first."""
@@ -1585,6 +1635,66 @@ that part and follow the soul above.
         except Exception as e:
             return {"error": str(e), "cpu": 0, "memory": 0, "disk": 0}
 
+    @app.get("/api/health")
+    async def health_check():
+        """Health check — returns status of backend, Ollama, and internet connectivity."""
+        result = {
+            "status": "ok",
+            "ollama": False,
+            "internet": False,
+            "providers": {"ollama": False},
+        }
+
+        # Check Ollama
+        try:
+            import ollama
+            ollama.list()
+            result["ollama"] = True
+            result["providers"]["ollama"] = True
+        except Exception:
+            pass
+
+        # Check internet (fast HEAD request to Telegram API)
+        try:
+            import httpx
+            async with httpx.AsyncClient() as client:
+                resp = await client.head("https://api.telegram.org", timeout=2)
+                result["internet"] = resp.status_code < 500
+        except Exception:
+            pass
+
+        # Check configured cloud providers
+        try:
+            from jarvis.auth.credentials import get_credential
+            if get_credential("chutes", "api_key"):
+                result["providers"]["chutes"] = True
+        except Exception:
+            pass
+
+        return result
+
+    @app.get("/api/network/status")
+    async def network_status():
+        """Return local network info for LAN phone access."""
+        import socket
+        hostname = socket.gethostname()
+        ips = []
+        try:
+            # Get all non-loopback IPv4 addresses
+            for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
+                ip = info[4][0]
+                if ip != "127.0.0.1" and ip not in ips:
+                    ips.append(ip)
+        except Exception:
+            pass
+
+        return {
+            "hostname": hostname,
+            "local_ips": ips,
+            "port": 7777,
+            "lan_urls": [f"http://{ip}:7777" for ip in ips],
+        }
+
     # ============== Multi-Model Analysis API ==============
 
     @app.post("/api/analyze")
@@ -1707,6 +1817,41 @@ that part and follow the soul above.
         text = re.sub(r' {2,}', ' ', text)
 
         return text.strip()
+
+    async def transcribe_telegram_voice(ogg_path: str) -> str | None:
+        """Transcribe a Telegram voice message (.ogg) to text. Returns None on failure."""
+        # Try local whisper first
+        try:
+            import whisper
+            model = whisper.load_model("base")
+            result = model.transcribe(ogg_path)
+            return result.get("text", "").strip()
+        except ImportError:
+            pass
+        except Exception as e:
+            logger.warning(f"Local whisper transcription failed: {e}")
+
+        # Try Chutes STT as fallback
+        try:
+            from jarvis.auth.credentials import get_credential
+            api_key = get_credential("chutes", "api_key")
+            if api_key:
+                import httpx
+                async with httpx.AsyncClient() as client:
+                    with open(ogg_path, "rb") as f:
+                        resp = await client.post(
+                            "https://chutes.ai/api/stt",
+                            headers={"Authorization": f"Bearer {api_key}"},
+                            files={"file": f},
+                            timeout=30,
+                        )
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        return data.get("text", "").strip()
+        except Exception as e:
+            logger.warning(f"Chutes STT failed: {e}")
+
+        return None
 
     def is_telegram_user_allowed(user_id: str) -> bool:
         """Check if user is allowed to use the bot."""
@@ -2768,7 +2913,46 @@ Analyze queries using multiple AI models simultaneously.
         chat_id = message.get("chat", {}).get("id")
         user_id = message.get("from", {}).get("id")
         text = message.get("text", "")
+        voice = message.get("voice")
         username = message.get("from", {}).get("first_name", "User")
+
+        # Handle voice messages — download and transcribe
+        if voice and not text:
+            try:
+                import tempfile
+                voice_file_id = voice.get("file_id")
+                # Get file path from Telegram
+                async with httpx.AsyncClient() as client:
+                    file_resp = await client.get(
+                        f"https://api.telegram.org/bot{token}/getFile",
+                        params={"file_id": voice_file_id},
+                        timeout=15,
+                    )
+                    file_data = file_resp.json()
+                    file_path = file_data.get("result", {}).get("file_path")
+                    if file_path:
+                        download_url = f"https://api.telegram.org/file/bot{token}/{file_path}"
+                        audio_resp = await client.get(download_url, timeout=30)
+                        with tempfile.NamedTemporaryFile(suffix='.ogg', delete=False) as tmp:
+                            tmp.write(audio_resp.content)
+                            ogg_path = tmp.name
+                        # Try to transcribe
+                        transcribed = await transcribe_telegram_voice(ogg_path)
+                        try:
+                            os.unlink(ogg_path)
+                        except OSError:
+                            pass
+                        if transcribed:
+                            text = transcribed
+                            # Let user know what was heard
+                            async with httpx.AsyncClient() as c2:
+                                await c2.post(
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    json={"chat_id": chat_id, "text": f"🎤 Heard: {transcribed}"},
+                                    timeout=10,
+                                )
+            except Exception as e:
+                logger.warning(f"Voice transcription failed: {e}")
 
         if not text or not chat_id:
             return {"ok": True}
@@ -3471,7 +3655,7 @@ Analyze queries using multiple AI models simultaneously.
                 result = agent._execute_tool(tool_name, args or {})
                 tool_duration = asyncio.get_event_loop().time() - tool_start
                 _result_preview = (result or "")[:100].replace('\n', ' ')
-                print(f"[TOOL] Done: {tool_name} ({tool_duration:.1f}s) → {_result_preview}{'...' if len(result or '') > 100 else ''}")
+                print(f"[TOOL] Done: {tool_name} ({tool_duration:.1f}s) -> {_result_preview}{'...' if len(result or '') > 100 else ''}")
                 tool_name_used = tool_name
                 tool_result = result
                 tool_success = not (result and (result.startswith("Error") or result.startswith("error")))
@@ -4065,7 +4249,7 @@ Analyze queries using multiple AI models simultaneously.
                     jarvis.provider.model = chat_model
 
                 _llm_model = chat_model or original_model
-                print(f"[LLM] Fast chat → {provider_name}/{_llm_model}  history={len(all_messages)} msgs")
+                print(f"[LLM] Fast chat -> {provider_name}/{_llm_model}  history={len(all_messages)} msgs")
                 _llm_start = _time.time()
 
                 # Stream with options for speed
@@ -4169,7 +4353,7 @@ Analyze queries using multiple AI models simultaneously.
 
             else:
                 # AGENT MODE: Async with progressive streaming + parallel tools
-                print(f"[LLM] Agent mode → {getattr(jarvis.provider, 'name', '?')}/{getattr(jarvis.provider, 'model', '?')}  history={len(history)} msgs")
+                print(f"[LLM] Agent mode -> {getattr(jarvis.provider, 'name', '?')}/{getattr(jarvis.provider, 'model', '?')}  history={len(history)} msgs")
                 _agent_start = _time.time()
                 # Enable thinking mode for Qwen models when deep reasoning requested
                 agent_input = user_input
@@ -4371,6 +4555,20 @@ Analyze queries using multiple AI models simultaneously.
             except Exception:
                 # Connection already closed, ignore
                 pass
+
+    # ============== Static Pages (before SPA catch-all) ==============
+
+    @app.get("/voice.html")
+    async def serve_voice():
+        """Serve the voice-first Jarvis page."""
+        voice_file = REACT_BUILD_DIR / "voice.html"
+        if voice_file.exists():
+            return FileResponse(voice_file)
+        # Fallback: also check web/public
+        public_voice = Path(__file__).parent.parent.parent / "web" / "public" / "voice.html"
+        if public_voice.exists():
+            return FileResponse(public_voice)
+        return HTMLResponse("<h1>Voice page not found</h1>", status_code=404)
 
     # ============== SPA Catch-All Route ==============
     # Must be last - serves React's index.html for client-side routing

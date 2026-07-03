@@ -514,6 +514,31 @@ def _launch_cli(reasoning_level: str = None):
     run_cli(reasoning_level=reasoning_level)
 
 
+def _kill_port(port: int) -> None:
+    """Kill any process listening on a given port (cross-platform)."""
+    import subprocess
+    import platform
+    try:
+        if platform.system() == "Windows":
+            # netstat -ano | findstr :PORT → extract PID → taskkill
+            result = subprocess.run(
+                f'netstat -ano | findstr ":{port}" | findstr "LISTENING"',
+                shell=True, capture_output=True, text=True
+            )
+            for line in result.stdout.strip().split("\n"):
+                parts = line.strip().split()
+                if parts:
+                    pid = parts[-1]
+                    subprocess.run(
+                        f"taskkill /PID {pid} /F",
+                        shell=True, capture_output=True
+                    )
+        else:
+            subprocess.run(f"lsof -ti:{port} | xargs kill -9 2>/dev/null", shell=True)
+    except Exception:
+        pass  # Port wasn't in use or we couldn't kill — proceed anyway
+
+
 def _launch_dev(port: int):
     """Launch full dev environment - backend + frontend together."""
     import subprocess
@@ -527,8 +552,8 @@ def _launch_dev(port: int):
         sys.exit(1)
 
     # Kill any existing processes on the ports first
-    subprocess.run(f"lsof -ti:{port} | xargs kill -9 2>/dev/null", shell=True)
-    subprocess.run("lsof -ti:3000 | xargs kill -9 2>/dev/null", shell=True)
+    _kill_port(port)
+    _kill_port(3000)
 
     click.echo("🚀 Starting Jarvis Dev Environment")
     click.echo(f"   Backend:  http://localhost:{port}")
@@ -538,10 +563,9 @@ def _launch_dev(port: int):
     processes = []
 
     def cleanup():
-        """Kill all processes by port - most reliable on macOS."""
-        # Kill by port
-        subprocess.run(f"lsof -ti:{port} | xargs kill -9 2>/dev/null", shell=True)
-        subprocess.run("lsof -ti:3000 | xargs kill -9 2>/dev/null", shell=True)
+        """Kill all processes by port - most reliable across platforms."""
+        _kill_port(port)
+        _kill_port(3000)
         # Also terminate our tracked processes
         for p in processes:
             if p.poll() is None:
@@ -557,10 +581,11 @@ def _launch_dev(port: int):
         )
         processes.append(backend)
 
-        # Start frontend
+        # Start frontend (shell=True for Windows .cmd resolution)
         frontend = subprocess.Popen(
-            ["npm", "run", "dev"],
-            cwd=web_dir
+            "npm run dev",
+            cwd=web_dir,
+            shell=True
         )
         processes.append(frontend)
 
@@ -737,7 +762,8 @@ def knowledge_clear(yes):
 @click.option("--projects", is_flag=True, help="Sync project README files from Developer folder")
 @click.option("--personal", is_flag=True, help="Sync personal documents from ~/.jarvis/knowledge/personal/")
 @click.option("--docs", is_flag=True, help="Sync Jarvis docs and shared documents")
-def knowledge_sync(projects, personal, docs):
+@click.option("--second-brain", is_flag=True, help="Sync Second Brain knowledge graph (all projects, notes, and connections)")
+def knowledge_sync(projects, personal, docs, second_brain):
     """Sync knowledge base with configured sources.
 
     \b
@@ -746,6 +772,7 @@ def knowledge_sync(projects, personal, docs):
         jarvis knowledge sync --personal   # Sync only personal knowledge
         jarvis knowledge sync --projects   # Sync only project READMEs
         jarvis knowledge sync --docs --personal  # Sync both
+        jarvis knowledge sync --second-brain     # Sync full knowledge graph
     """
     from .knowledge import get_rag_engine
     from pathlib import Path
@@ -753,7 +780,7 @@ def knowledge_sync(projects, personal, docs):
     rag = get_rag_engine()
 
     # If no flags specified, default to docs
-    if not projects and not personal and not docs:
+    if not projects and not personal and not docs and not second_brain:
         docs = True
 
     # Sync Jarvis documentation (architecture, AI concepts)
@@ -808,6 +835,66 @@ def knowledge_sync(projects, personal, docs):
                     except Exception:
                         pass
             click.echo(f"  Added {readme_count} project READMEs")
+
+    # Sync Second Brain knowledge graph
+    if second_brain:
+        click.echo("Syncing Second Brain knowledge graph...")
+        try:
+            from jarvis.skills.second_brain import _fetch_graph
+
+            graph = _fetch_graph()
+            if not graph:
+                click.echo("  Error: Could not fetch graph. Is Second Brain server running, or is graph-data.json missing?")
+            else:
+                nodes = graph.get("nodes", [])
+                adjacency = graph.get("adjacency", {})
+
+                for node in nodes:
+                    # Build a rich text document for each node
+                    lines = []
+                    lines.append(f"# {node['label']}")
+                    lines.append(f"Type: {node.get('type', 'unknown')}")
+                    if node.get('project'):
+                        lines.append(f"Project: {node['project']}")
+                    if node.get('tags'):
+                        lines.append(f"Tags: {', '.join(node['tags'])}")
+                    if node.get('description'):
+                        lines.append(f"Description: {node['description']}")
+                    if node.get('summary'):
+                        lines.append(f"Summary: {node['summary']}")
+                    if node.get('path'):
+                        lines.append(f"Path: {node['path']}")
+
+                    # Add connected nodes for context
+                    neighbors = adjacency.get(node['id'], [])
+                    if neighbors:
+                        neighbor_labels = []
+                        for nid in neighbors[:10]:
+                            nb = next((n for n in nodes if n['id'] == nid), None)
+                            if nb:
+                                neighbor_labels.append(nb['label'])
+                        if neighbor_labels:
+                            lines.append(f"Connected to: {', '.join(neighbor_labels)}")
+
+                    document = "\n".join(lines)
+
+                    try:
+                        rag.add_document(
+                            document,
+                            f"second-brain:{node.get('type', 'node')}:{node['id']}",
+                            {
+                                "type": node.get("type", ""),
+                                "project": node.get("project", ""),
+                                "source_system": "second_brain",
+                                "node_id": node["id"],
+                            }
+                        )
+                    except Exception:
+                        pass  # Skip individual node failures
+
+                click.echo(f"  Added {len(nodes)} knowledge graph nodes to RAG")
+        except Exception as e:
+            click.echo(f"  Error syncing Second Brain: {e}")
 
     click.echo(f"\nTotal: {rag.count()} chunks in knowledge base")
 

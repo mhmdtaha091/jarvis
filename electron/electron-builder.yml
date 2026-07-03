@@ -1,0 +1,23 @@
+appId: com.jarvis.assistant
+productName: Jarvis
+copyright: Copyright © 2026
+
+directories:
+  output: ../dist/electron
+  buildResources: ../assets
+
+win:
+  target:
+    - nsis
+  icon: ../assets/jarvis.png
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Jarvis
+  installerIcon: ../assets/jarvis.png
+  uninstallerIcon: ../assets/jarvis.png
+
+extraResources: []

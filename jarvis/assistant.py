@@ -905,8 +905,8 @@ Describe your project's directory structure and key files:
                 after_tokens = after_stats['tokens_used']
                 after_msgs = after_stats['messages']
                 self.ui.print_success(
-                    f"Compacted: {before_tokens:,} → {after_tokens:,} tokens "
-                    f"({before_msgs} → {after_msgs} messages)"
+                    f"Compacted: {before_tokens:,} -> {after_tokens:,} tokens "
+                    f"({before_msgs} -> {after_msgs} messages)"
                 )
 
         elif cmd == '/usage':

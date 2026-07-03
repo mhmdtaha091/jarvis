@@ -254,6 +254,15 @@ export function useWebSocket() {
           })
         }
         setIsLoading(false)
+
+        // Desktop notification when window is hidden (Electron or browser)
+        if (data.done && data.content && document.hidden) {
+          const jarvisAPI = (window as any).jarvisAPI
+          if (jarvisAPI?.showNotification) {
+            const preview = data.content.slice(0, 120) + (data.content.length > 120 ? '…' : '')
+            jarvisAPI.showNotification('Jarvis', preview)
+          }
+        }
         break
       }
 
@@ -384,8 +393,10 @@ export function useWebSocket() {
     const connect = () => {
       if (isCleaningUp) return
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      ws.current = new WebSocket(`${protocol}//${window.location.host}/ws`)
+      // Use Electron preload bridge if available, otherwise derive from location
+      const wsUrl = (window as any).jarvisAPI?.getWsUrl?.()
+        || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`
+      ws.current = new WebSocket(wsUrl)
 
       ws.current.onopen = () => {
         if (!isCleaningUp) setConnected(true)

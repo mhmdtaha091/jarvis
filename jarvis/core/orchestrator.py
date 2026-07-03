@@ -72,6 +72,16 @@ class AgentOrchestrator:
         r'\banalyze\b.*\bsearch\b',     # Multi-skill tasks
     ]
 
+    # Patterns that suggest desktop orchestration (multi-tool chaining)
+    DESKTOP_ORCHESTRATION_PATTERNS = [
+        r'\bopen\b.*\b(setup|project|workspace|second brain)\b',
+        r'\bsetup\b.*\b(environment|workspace|project|comfyui|image gen)\b',
+        r'\b(go into|create|make)\b.*\b(setup|create|new|workspace)\b',
+        r'\b(start|launch|run)\b.*\b(and|then)\b',
+        r'\b(setup|configure)\b.*\b(with|using|for)\b',
+        r'\bopen\b.*\b(and|then)\b.*\b(run|start|setup)\b',
+    ]
+
     def __init__(self, provider, tool_map: dict = None, config: dict = None):
         self.provider = provider
         self.tool_map = tool_map or {}
@@ -81,6 +91,11 @@ class AgentOrchestrator:
     def should_orchestrate(cls, message: str) -> bool:
         """Check if a message would benefit from multi-agent decomposition."""
         msg_lower = message.lower()
+
+        # Check desktop orchestration patterns (strongest signal — always decompose)
+        for p in cls.DESKTOP_ORCHESTRATION_PATTERNS:
+            if re.search(p, msg_lower):
+                return True
 
         # Check complexity patterns
         pattern_matches = sum(1 for p in cls.COMPLEXITY_PATTERNS if re.search(p, msg_lower))

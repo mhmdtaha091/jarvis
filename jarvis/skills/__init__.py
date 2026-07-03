@@ -28,6 +28,9 @@ from .media_gen import (
     generate_image, generate_video, generate_music, analyze_image,
     analyze_image_ollama, analyze_document, cleanup_generated_files, list_media_models
 )
+from .comfyui_gen import (
+    generate_image_comfyui, get_comfyui_models, get_comfyui_status
+)
 
 # Built-in skills
 BUILT_IN_SKILLS = {
@@ -296,6 +299,37 @@ BUILT_IN_SKILLS = {
         "parameters": {
             "max_age_hours": "int - delete files older than this many hours (default 24)"
         }
+    },
+
+    # ComfyUI Local Image Generation
+    "generate_image_comfyui": {
+        "function": generate_image_comfyui,
+        "description": "Generate images LOCALLY via ComfyUI. Supports face consistency (IP-Adapter), style reference, and pose control (OpenPose). Use this for local image generation when ComfyUI is running.",
+        "parameters": {
+            "prompt": "string - description of the image to generate",
+            "face_image": "string - path to face reference image for consistent character (optional)",
+            "reference_image": "string - path to general reference image for style/composition guidance (optional)",
+            "pose_image": "string - path to pose reference image for pose control (optional)",
+            "model": "string - realistic, dreamshaper, deliberate, or anime (default: realistic)",
+            "negative": "string - negative prompt (optional, uses good default)",
+            "width": "int - image width (default 512)",
+            "height": "int - image height (default 768)",
+            "seed": "int - random seed, 0 = random (default: 0)",
+            "steps": "int - inference steps (default 25)",
+            "cfg": "float - CFG scale (default 7.5)",
+            "ipadapter_weight": "float - face/style influence strength 0-1 (default 0.85)",
+            "controlnet_strength": "float - pose influence strength 0-1 (default 0.8)"
+        }
+    },
+    "get_comfyui_models": {
+        "function": get_comfyui_models,
+        "description": "List available ComfyUI checkpoints and models",
+        "parameters": {}
+    },
+    "get_comfyui_status": {
+        "function": get_comfyui_status,
+        "description": "Check if ComfyUI is running and get GPU/system info",
+        "parameters": {}
     },
 }
 

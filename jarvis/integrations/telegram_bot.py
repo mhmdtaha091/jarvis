@@ -16,6 +16,8 @@ Setup:
 import os
 import asyncio
 import logging
+import tempfile
+import time
 from typing import Optional, Callable, Awaitable
 from pathlib import Path
 
@@ -23,6 +25,9 @@ logger = logging.getLogger(__name__)
 
 # Message handler type
 MessageHandler = Callable[[str, str, str], Awaitable[str]]
+
+# Time before evicting idle Jarvis instances (seconds)
+JARVIS_IDLE_EVICTION = 1800  # 30 minutes
 
 
 class TelegramBot:
@@ -47,6 +52,7 @@ class TelegramBot:
         self.allowed_users = allowed_users or self._load_allowed_users()
         self._app = None
         self._running = False
+        self._jarvis_instances: dict[str, tuple[object, float]] = {}  # user_id -> (Jarvis, last_access_time)
 
     def _load_allowed_users(self) -> Optional[list[str]]:
         """Load allowed users from env var."""
@@ -88,6 +94,9 @@ class TelegramBot:
         self._app.add_handler(CommandHandler("id", self._handle_id))
         self._app.add_handler(
             TGMessageHandler(filters.TEXT & ~filters.COMMAND, self._handle_message)
+        )
+        self._app.add_handler(
+            TGMessageHandler(filters.VOICE, self._handle_voice)
         )
 
         # Start polling
@@ -190,16 +199,131 @@ class TelegramBot:
             logger.exception("Error processing message")
             await message.reply_text(f"❌ Error: {str(e)}")
 
-    async def _default_handler(self, text: str) -> str:
-        """Default message handler using Jarvis."""
+    async def _handle_voice(self, update, context):
+        """Handle incoming voice messages — download, transcribe, pass to Jarvis."""
+        user = update.effective_user
+        message = update.message
+        voice = message.voice
+
+        if not self.is_user_allowed(user.id):
+            await message.reply_text("⛔ You are not authorized.")
+            return
+
+        await context.bot.send_chat_action(chat_id=message.chat_id, action="typing")
+
         try:
-            from jarvis.assistant import Jarvis
+            # Download voice file
+            voice_file = await context.bot.get_file(voice.file_id)
+            with tempfile.NamedTemporaryFile(suffix='.ogg', delete=False) as tmp:
+                await voice_file.download_to_drive(tmp.name)
+                ogg_path = tmp.name
+
+            # Try to transcribe
+            transcribed = await self._transcribe_voice(ogg_path)
+
+            # Clean up temp file
+            try:
+                os.unlink(ogg_path)
+            except OSError:
+                pass
+
+            if not transcribed:
+                await message.reply_text(
+                    "🎤 I received your voice message but couldn't transcribe it. "
+                    "Please install Whisper (`pip install openai-whisper`) or send text instead."
+                )
+                return
+
+            # Show what was heard
+            await message.reply_text(f"🎤 *Heard:* {transcribed}", parse_mode="Markdown")
+
+            # Process through Jarvis
+            user_id = str(user.id)
+            username = user.username or user.first_name
+
+            if self.message_handler:
+                response = await self.message_handler(user_id, username, transcribed)
+            else:
+                response = await self._get_or_create_jarvis(user_id).process(transcribed)
+
+            if response:
+                if len(response) > 4096:
+                    for i in range(0, len(response), 4096):
+                        await message.reply_text(response[i:i+4096])
+                else:
+                    await message.reply_text(response)
+
+        except Exception as e:
+            logger.exception("Error processing voice message")
+            await message.reply_text(f"❌ Error processing voice: {str(e)}")
+
+    async def _transcribe_voice(self, ogg_path: str) -> str | None:
+        """Transcribe an OGG voice file using Whisper. Returns transcribed text or None."""
+        # Try local whisper first
+        try:
+            import whisper
+            model = whisper.load_model("base")
+            result = model.transcribe(ogg_path)
+            return result.get("text", "").strip()
+        except ImportError:
+            pass
+        except Exception as e:
+            logger.warning(f"Local whisper failed: {e}")
+
+        # Try Chutes STT as fallback
+        try:
+            from jarvis.auth.credentials import get_credential
+            api_key = get_credential("chutes", "api_key")
+            if api_key:
+                import requests
+                with open(ogg_path, "rb") as f:
+                    resp = requests.post(
+                        "https://chutes.ai/api/stt",
+                        headers={"Authorization": f"Bearer {api_key}"},
+                        files={"file": f},
+                        timeout=30,
+                    )
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        return data.get("text", "").strip()
+        except Exception as e:
+            logger.warning(f"Chutes STT failed: {e}")
+
+        return None
+
+    def _get_or_create_jarvis(self, user_id: str):
+        """Get or create a persistent Jarvis instance for a user. Evicts idle instances."""
+        self._evict_idle_instances()
+
+        if user_id in self._jarvis_instances:
+            jarvis, _ = self._jarvis_instances[user_id]
+            self._jarvis_instances[user_id] = (jarvis, time.time())
+            return jarvis
+
+        from jarvis.assistant import Jarvis
+        jarvis = Jarvis()
+        self._jarvis_instances[user_id] = (jarvis, time.time())
+        return jarvis
+
+    def _evict_idle_instances(self):
+        """Remove Jarvis instances that haven't been used recently."""
+        now = time.time()
+        stale = [
+            uid for uid, (_, last_used) in self._jarvis_instances.items()
+            if now - last_used > JARVIS_IDLE_EVICTION
+        ]
+        for uid in stale:
+            del self._jarvis_instances[uid]
+            logger.debug(f"Evicted idle Jarvis instance for user {uid}")
+
+    async def _default_handler(self, text: str) -> str:
+        """Default message handler using a per-user persistent Jarvis instance."""
+        try:
             import asyncio
 
-            # Create temporary Jarvis instance
-            jarvis = Jarvis()
+            # Use a shared instance for the default handler (no user tracking)
+            jarvis = self._get_or_create_jarvis("_default_user")
 
-            # process() is sync, run in executor to not block
             loop = asyncio.get_event_loop()
             response = await loop.run_in_executor(None, jarvis.process, text)
             return response or "I couldn't generate a response."

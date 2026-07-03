@@ -15,6 +15,7 @@ import {
   AlertCircle,
   Loader2,
   Search,
+  Wifi,
 } from 'lucide-react'
 import type {
   VoiceSettings,
@@ -220,6 +221,26 @@ function ModelSettings({
   onSwitchProvider: (provider: string) => void
 }) {
   const [modelSearch, setModelSearch] = useState('')
+  const [offlineMode, setOfflineMode] = useState(() => {
+    return localStorage.getItem('jarvis_offline_mode') === 'true'
+  })
+
+  const toggleOfflineMode = () => {
+    const next = !offlineMode
+    setOfflineMode(next)
+    localStorage.setItem('jarvis_offline_mode', String(next))
+    // If switching to offline and current provider is cloud-only, switch to ollama
+    if (next && currentProvider !== 'ollama') {
+      onSwitchProvider('ollama')
+    }
+  }
+
+  // Filter providers when offline: only show ollama (local)
+  const visibleProviders = offlineMode
+    ? Object.fromEntries(
+        Object.entries(providers).filter(([name]) => name === 'ollama')
+      )
+    : providers
 
   const filteredModels = modelSearch
     ? models.filter((m) => m.toLowerCase().includes(modelSearch.toLowerCase()))
@@ -234,11 +255,38 @@ function ModelSettings({
 
   return (
     <div className="space-y-6">
+      {/* Offline Mode Toggle */}
+      <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2 border border-border/30">
+        <div className="flex items-center gap-2">
+          <Wifi size={16} className={offlineMode ? 'text-yellow-400' : 'text-green-400'} />
+          <div>
+            <p className="text-sm font-medium text-text">Offline Mode</p>
+            <p className="text-xs text-text-muted">
+              {offlineMode ? 'Local-only — cloud features hidden' : 'All providers available'}
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={toggleOfflineMode}
+          className={cn(
+            'relative w-10 h-5 rounded-full transition-colors',
+            offlineMode ? 'bg-yellow-500/50' : 'bg-green-500/50'
+          )}
+        >
+          <span
+            className={cn(
+              'absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform',
+              offlineMode ? 'left-5' : 'left-0.5'
+            )}
+          />
+        </button>
+      </div>
+
       {/* Provider Selection */}
       <div>
         <h3 className="text-sm font-medium text-text mb-3">Provider</h3>
         <div className="grid grid-cols-2 gap-2">
-          {Object.entries(providers).map(([name, info]) => (
+          {Object.entries(visibleProviders).map(([name, info]) => (
             <button
               key={name}
               onClick={() => onSwitchProvider(name)}
@@ -342,6 +390,7 @@ function VoiceSettingsTab({
   chutesConfigured: boolean
 }) {
   const [elevenLabsKey, setElevenLabsKey] = useState('')
+  const isOffline = localStorage.getItem('jarvis_offline_mode') === 'true'
 
   const saveElevenLabsKey = async () => {
     if (!elevenLabsKey) return
@@ -385,31 +434,35 @@ function VoiceSettingsTab({
           </button>
           <button
             onClick={() => onSetTTSProvider('kokoro')}
-            disabled={!chutesConfigured}
+            disabled={!chutesConfigured || isOffline}
             className={cn(
               'p-3 rounded-xl text-sm',
               'border transition-all',
               voiceSettings.tts_provider === 'kokoro'
                 ? 'bg-purple-500/20 border-purple-500/50 text-purple-400'
-                : chutesConfigured
+                : chutesConfigured && !isOffline
                   ? 'bg-surface border-border/20 text-text-muted hover:text-text'
                   : 'bg-surface border-border/20 text-text-muted/40 cursor-not-allowed'
             )}
-            title={chutesConfigured ? 'Kokoro via Chutes' : 'Requires CHUTES_API_KEY'}
+            title={isOffline ? 'Unavailable in offline mode' : chutesConfigured ? 'Kokoro via Chutes' : 'Requires CHUTES_API_KEY'}
           >
-            Kokoro (Chutes)
+            {isOffline ? 'Kokoro (Offline)' : 'Kokoro (Chutes)'}
           </button>
           <button
             onClick={() => onSetTTSProvider('elevenlabs')}
+            disabled={isOffline}
             className={cn(
               'p-3 rounded-xl text-sm',
               'border transition-all',
               voiceSettings.tts_provider === 'elevenlabs'
                 ? 'bg-purple-500/20 border-purple-500/50 text-purple-400'
-                : 'bg-surface border-border/20 text-text-muted hover:text-text'
+                : !isOffline
+                  ? 'bg-surface border-border/20 text-text-muted hover:text-text'
+                  : 'bg-surface border-border/20 text-text-muted/40 cursor-not-allowed'
             )}
+            title={isOffline ? 'Unavailable in offline mode' : undefined}
           >
-            ElevenLabs
+            {isOffline ? 'ElevenLabs (Offline)' : 'ElevenLabs'}
           </button>
         </div>
       </div>
@@ -531,6 +584,7 @@ function STTSettingsTab({
   onSetWakeWordEnabled: (enabled: boolean) => void
 }) {
   const [editingWakeWord, setEditingWakeWord] = useState(wakeWord)
+  const isOffline = localStorage.getItem('jarvis_offline_mode') === 'true'
 
   return (
     <div className="space-y-6">
@@ -624,19 +678,19 @@ function STTSettingsTab({
           </button>
           <button
             onClick={() => onSetSTTProvider('chutes')}
-            disabled={!chutesConfigured}
+            disabled={!chutesConfigured || isOffline}
             className={cn(
               'w-full p-3 rounded-xl text-sm text-left',
               'border transition-all',
               voiceSettings.stt_provider === 'chutes'
                 ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
-                : chutesConfigured
+                : chutesConfigured && !isOffline
                   ? 'bg-surface border-border/20 text-text-muted hover:text-text'
                   : 'bg-surface border-border/20 text-text-muted/40 cursor-not-allowed'
             )}
-            title={chutesConfigured ? 'Whisper Fast via Chutes' : 'Requires CHUTES_API_KEY'}
+            title={isOffline ? 'Unavailable in offline mode' : chutesConfigured ? 'Whisper Fast via Chutes' : 'Requires CHUTES_API_KEY'}
           >
-            <div className="font-medium">Whisper Fast (Chutes)</div>
+            <div className="font-medium">{isOffline ? 'Whisper Fast (Offline)' : 'Whisper Fast (Chutes)'}</div>
             <div className="text-xs opacity-70 mt-1">
               {chutesConfigured
                 ? 'Fast & accurate Whisper via Chutes API. Recommended.'
